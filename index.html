@@ -810,6 +810,33 @@ button.tag{background:var(--paper);color:inherit;cursor:pointer;border-radius:0;
 .svbar .btn{flex:0 0 auto;font-size:14px;padding:9px 16px}
 .svbar .x{flex:0 0 auto;width:34px;height:34px;border:2px solid var(--frame);border-radius:50%;background:var(--paper);font-size:16px;cursor:pointer;color:var(--ink)}
 .notice button{flex:0 0 auto;margin-left:auto;border:1px solid currentColor;border-radius:999px;background:none;color:inherit;font:inherit;font-weight:700;padding:3px 12px;cursor:pointer}
+.scards{position:absolute;left:0;right:0;bottom:26px;z-index:25}
+.scards[hidden]{display:none}
+.sc-track{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 7%;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;outline:none}
+.sc-track::-webkit-scrollbar{display:none}
+.scard{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always;display:flex;height:176px;overflow:hidden;background:var(--paper);color:var(--ink);border:3px solid var(--frame);border-radius:18px;box-shadow:0 2px 6px rgba(0,0,0,.28);cursor:pointer}
+.sc-ph{flex:0 0 38%;position:relative;display:grid;place-items:center;overflow:hidden;background:var(--c,#e8efe0)}
+.sc-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sc-ph .ic,.sc-ph svg{width:52px;height:52px;color:var(--ci,#fff);opacity:.9}
+.sc-tx{flex:1;min-width:0;display:flex;flex-direction:column;padding:10px 10px 10px 12px}
+.sc-tx small{font-size:12px;font-weight:700;line-height:1.4;letter-spacing:.01em}
+.sc-tx b{font-size:17px;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc-tx p{margin:3px 0 0;font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc-tx p em{font-style:normal;font-size:11px;font-weight:700;background:#f5d855;color:#231815;border-radius:4px;padding:1px 6px;margin-right:5px}
+.sc-bt{display:flex;gap:6px;margin-top:auto}
+.sc-bt button{flex:1 1 0;min-width:0;min-height:40px;border:2px solid var(--frame);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;padding:0 4px;cursor:pointer;white-space:nowrap}
+.sc-bt button:first-child{background:var(--go);color:#231815}
+.sc-top{position:absolute;right:10px;bottom:calc(100% + 4px);display:flex;gap:8px}
+.sc-top button{width:42px;height:42px;border:2px solid var(--frame);border-radius:50%;background:var(--paper);color:var(--ink);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 4px rgba(0,0,0,.25)}
+.sc-top .sc-ar{display:none}
+@media (hover:hover) and (pointer:fine){.sc-top .sc-ar{display:block}}
+.cards-on #townMap .pin.active .dot{width:42px;height:42px;background:var(--go);border:3px solid #fff;box-shadow:0 0 0 3px #231815,0 3px 8px rgba(0,0,0,.35)}
+.cards-on #townMap .pin.active .dot .ic,.cards-on #townMap .pin.active .dot svg{display:block;width:25px;height:25px}
+.cards-on #townMap .pin.active.right{transform:translate(-21px,-50%)}.cards-on #townMap .pin.active.left{transform:translate(calc(-100% + 21px),-50%)}
+.cards-on #townMap .pin.active .lbl{display:block;background:#fff;border:2px solid #231815;border-radius:999px;padding:2px 10px;margin:0 5px;text-shadow:none;font-size:13.5px}
+.cards-on #boothFil{opacity:0!important;visibility:hidden!important}
+.cards-on #worldMap .mapcredit{bottom:0!important}
+.cards-on .svbar{bottom:calc(84px + 262px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body>
@@ -839,6 +866,10 @@ button.tag{background:var(--paper);color:inherit;cursor:pointer;border-radius:0;
           <button type="button" class="pnow" id="pNow" hidden><i aria-hidden="true">P</i>駐車場の込み具合</button>
           <div class="chiprow fil" id="boothFil" role="group" aria-label="種類でさがす"></div>
           <div class="cards" id="boothCards" hidden></div>
+          <div class="scards" id="shopCards" role="region" aria-label="お店のカード。横にめくると近くのお店に移ります" hidden>
+            <div class="sc-top"><button type="button" class="sc-ar" data-d="-1" aria-label="前のお店">‹</button><button type="button" class="sc-ar" data-d="1" aria-label="次のお店">›</button><button type="button" id="scClose" aria-label="カードを閉じる">×</button></div>
+            <div class="sc-track" id="scTrack" tabindex="0"></div>
+          </div>
         </div>
         <div class="body gut">
           <div class="wa-strip" data-wa-strip hidden></div>
@@ -1048,8 +1079,12 @@ function World(wrap, o){
     const pad = 10, cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
     let z1 = Math.min((w - pad * 2) / Math.max(1e-6, r[2] - r[0]), (h - pad * 2) / Math.max(1e-6, r[3] - r[1]));
     z1 = Math.max(minZ(), Math.min(z1, maxFor(viewAt(z1, cx, cy))));
-    const z0 = Z, tx0 = TX, ty0 = TY;
-    Z = z1; TX = w / 2 - cx * Z; TY = h / 2 - cy * Z; clampT();
+    run(z1, w / 2, h / 2, cx, cy, dur);
+  };
+  const run = (z1, sx, sy, cx, cy, dur) => {
+    cancelAnimationFrame(raf);
+    const w = W(), h = H(), z0 = Z, tx0 = TX, ty0 = TY;
+    Z = z1; TX = sx - cx * Z; TY = sy - cy * Z; clampT();
     const fin = [Z, TX, TY];
     if (dur === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(); return; }
     Z = z0; TX = tx0; TY = ty0;
@@ -1125,6 +1160,10 @@ function World(wrap, o){
         move(e, x, y){ const it = L.items.find(i => i.el === e); if (it) { it.x = x; it.y = y; apply(); } },
         fit(r, dur){ touched = true; flyTo(tr(r), dur); },
         center(x, y){ touched = true; cancelAnimationFrame(raf); TX = W() / 2 - (x * k + bx) * Z; TY = H() / 2 - (y * k + by) * Z; clampT(); apply(); },
+        glide(x, y, o){
+          touched = true; const cx = x * k + bx, cy = y * k + by, z = Math.min(Math.max(Z, o.min), o.max || 9);
+          run(Math.min(z, Math.max(Z, maxFor(viewAt(z, cx, cy)))), W() / 2, o.top + (H() - o.top - o.bottom) / 2, cx, cy, o.ms);
+        },
         refresh(){ if (!touched) home(homeLv, 0); else { clampT(); apply(); } },
         reset(){ home(c.lv || homeLv); }
       };
@@ -1438,7 +1477,7 @@ D.shops.forEach(sh => {
   b.type = "button"; b.className = `pin k-${sh.kind} ${sh.side || "right"}${sh.rest ? " rest" : ""}`;
   b.innerHTML = `<span class="dot" aria-hidden="true">${GLYPH[sh.kind] || "・"}${sh.kind === "park" ? `<span class="st-pin" data-st="${sh.id}"></span>` : ""}</span><span class="lbl">${esc(sh.label || sh.name)}</span>`;
   b.setAttribute("aria-label", `${sh.name}（${kindText(sh)}）`);
-  b.addEventListener("click", () => { markPin(sh.id); openShop(sh.id); });
+  b.addEventListener("click", () => { markPin(sh.id); openCards(sh.id); });
   pinEls[sh.id] = townMap.add(b, sh.x, sh.y);
 });
 const near = D.shops.slice().sort((a, b) => dist(a) - dist(b));
@@ -1457,6 +1496,7 @@ near.forEach(sh => {
   c.innerHTML = (k === "all" ? "" : `<i style="background:${{food: "#e77346", drink: "#5378e4", shop: "#f5d855", life: "#ffffff", stay: "#231815", spot: "#3b6b27", park: "#1f4fa3"}[k]}"></i>`) + esc(label);
   c.setAttribute("aria-pressed", String(k === "all"));
   c.addEventListener("click", () => {
+    closeCards(); kindNow = k;
     $$("#kindChips .chip").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.kind === k)));
     $("#townMap").classList.toggle("filt", k !== "all");
     D.shops.forEach(sh => { const on = k === "all" || sh.kind === k; pinEls[sh.id].hidden = !on; rowEls[sh.id].hidden = !on; });
@@ -1493,6 +1533,7 @@ function runAlong(route){
 function clearRoute(){ cancelAnimationFrame(rtAnim); rtRunner.hidden = true; rtGoal.hidden = true; $("#routeG").innerHTML = ""; $("#routeBar").hidden = true; }
 function showRoute(id){
   const sh = shopById[id]; if (!sh) return;
+  closeCards();
   if (!sh.route) { clearRoute(); return focusShop(id); }
   bump(S.routeTaps, id); go("town");
   pinEls[id].hidden = false; markPin(id);
@@ -1521,9 +1562,9 @@ function focusShop(id){
 const routeUrl = sh => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(sh.q ? sh.q : sh.name.includes("和倉") ? sh.name : sh.name + " 和倉温泉");
 const parkInfo = L => lotPlan(L) + `<div class="ask"><b>台数の目安</b>${esc(L.car)}</div><div class="ask"><b>広さ</b>${esc(L.area)}（${esc(L.size)}）</div>`
   + (L.note ? `<p style="margin:0">${esc(L.note)}</p>` : "") + `<p style="margin:0">${esc(D.parking.lead)}</p><p class="fine">${esc(D.parking.fine)}</p>`;
-function openShop(id){
+function openShop(id, fromCard){
   const sh = shopById[id]; if (!sh) return;
-  bump(S.shopViews, id);
+  if (!fromCard) bump(S.shopViews, id);
   const box = document.createElement("div"); box.style.display = "contents";
   const isShop = !["stay", "spot", "life", "park"].includes(sh.kind);
   box.innerHTML = (sh.photo ? `<img class="b-photo" src="${esc(sh.photo)}" alt="${esc(sh.photoCap || sh.name)}の写真"><p class="fine">${sh.photoCap ? esc(sh.photoCap) + "。" : ""}${esc(sh.photoBy || "")}</p>` : "")
@@ -1545,6 +1586,77 @@ function openShop(id){
   openSheet({kicker: D.kinds[sh.kind] + (sh.walk ? "・" + walkText(sh) : ""), title: sh.name, body: box, onClose: maybeSurvey});
   if (sh.kind === "park") { paintLive(); freshLive(); }
 }
+let kindNow = "all", scIds = [], scAt = -1, scTimer = 0, scLock = 0;
+const scBox = $("#shopCards"), scTrack = $("#scTrack"), SC_SHOP = ["food", "drink", "shop"], SC_COL = {food: "#e77346", drink: "#5378e4", shop: "#f5d855", life: "#dfe5d8", stay: "#231815", spot: "#3b6b27"};
+function walkOrder(L){
+  const n = L.length; if (n < 3) return L.slice().sort((a, b) => a.x - b.x);
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), left = L.slice().sort((a, b) => a.x - b.x), t = [left.shift()];
+  while (left.length) { let k = 0; left.forEach((s, i) => { if (d(s, t[t.length - 1]) < d(left[k], t[t.length - 1])) k = i; }); t.push(left.splice(k, 1)[0]); }
+  for (let go = true, c = 0; go && c < 40; c++) {
+    go = false;
+    for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+      const now = (i ? d(t[i - 1], t[i]) : 0) + (j < n - 1 ? d(t[j], t[j + 1]) : 0), alt = (i ? d(t[i - 1], t[j]) : 0) + (j < n - 1 ? d(t[i], t[j + 1]) : 0);
+      if (alt < now - 1e-6) { let a = i, b = j; while (a < b) { [t[a], t[b]] = [t[b], t[a]]; a++; b--; } go = true; }
+    }
+  }
+  return t[0].x > t[n - 1].x ? t.reverse() : t;
+}
+const scMates = sh => walkOrder(D.shops.filter(s => !s.far && s.kind !== "park" && (s.id === sh.id || (!s.closed && !s.rest
+  && (kindNow !== "all" ? s.kind === kindNow : SC_SHOP.includes(sh.kind) ? SC_SHOP.includes(s.kind) : s.kind === sh.kind)))));
+function cardEl(sh){
+  const c = document.createElement("div"); c.className = "scard"; c.dataset.id = sh.id;
+  const say = sh.rec ? `<p><em>おすすめ</em>${esc(sh.rec)}</p>` : sh.closed ? `<p>休店中（商店連盟のサイトの表示）</p>` : sh.note ? `<p>${esc(sh.note)}</p>` : "";
+  c.innerHTML = `<span class="sc-ph" style="--c:${SC_COL[sh.kind]};--ci:${sh.kind === "shop" || sh.kind === "life" ? "#231815" : "#fff"}">${sh.photo ? `<img src="${esc(sh.photo)}" alt="${esc(sh.photoCap || sh.name)}の写真" loading="lazy" draggable="false">` : GLYPH[sh.kind] || ""}</span>`
+    + `<span class="sc-tx"><small>${esc(kindText(sh))}${sh.walk ? `・会場から約${sh.walk}分` : ""}</small><b>${esc(sh.name)}</b>${say}`
+    + `<span class="sc-bt"><button type="button" data-a="route">行き方</button><button type="button" data-a="more">くわしく</button></span></span>`;
+  c.addEventListener("click", e => {
+    const i = scIds.indexOf(sh.id);
+    if (i !== scAt) return scGo(i);
+    if (e.target.closest("[data-a=route]")) showRoute(sh.id); else openShop(sh.id, true);
+  });
+  return c;
+}
+const scLeft = i => { const c = scTrack.children[i]; return c.offsetLeft - (scTrack.clientWidth - c.offsetWidth) / 2; };
+function scGo(i, quick){
+  if (i < 0 || i >= scIds.length) return;
+  scTrack.scrollTo({left: scLeft(i), behavior: quick || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+  if (quick) scPick(i);
+}
+function scPick(i){
+  if (i === scAt || !scIds[i]) return;
+  scAt = i; const sh = shopById[scIds[i]];
+  markPin(sh.id); pinEls[sh.id].hidden = false; bump(S.shopViews, sh.id);
+  $$(".sc-ar", scBox).forEach(b => { b.disabled = !scIds[i + Number(b.dataset.d)]; });
+  const s = D.meta.baseSize, inV = sh.x > TVX - 40 && sh.x < TVX + s[0] * TK + 40 && sh.y > TVY - 40 && sh.y < TVY + s[1] * TK + 40;
+  townMap.glide(sh.x, sh.y, {min: .5, max: inV ? .59 : 0, top: 60, bottom: scBox.offsetHeight + 30});
+}
+function openCards(id){
+  const sh = shopById[id]; if (!sh) return;
+  if (sh.far || sh.kind === "park") return openShop(id);
+  clearRoute();
+  const ids = scMates(sh).map(s => s.id);
+  if (scBox.hidden || ids.join() !== scIds.join()) { scIds = ids; scTrack.replaceChildren(...ids.map(i => cardEl(shopById[i]))); }
+  scAt = -1; scBox.hidden = false; $("#v-map").classList.add("cards-on"); document.body.classList.add("cards-on");
+  scLock = Date.now() + 250; scGo(ids.indexOf(id), true);
+}
+function closeCards(){
+  if (scBox.hidden) return;
+  scBox.hidden = true; scAt = -1; $("#v-map").classList.remove("cards-on"); document.body.classList.remove("cards-on"); markPin(null);
+  maybeSurvey();
+}
+scTrack.addEventListener("scroll", () => {
+  clearTimeout(scTimer);
+  if (Date.now() < scLock) return;
+  scTimer = setTimeout(() => {
+    if (scBox.hidden) return;
+    let k = 0; scIds.forEach((_, i) => { if (Math.abs(scLeft(i) - scTrack.scrollLeft) < Math.abs(scLeft(k) - scTrack.scrollLeft)) k = i; });
+    scPick(k);
+  }, 90);
+}, {passive: true});
+scTrack.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d && e.target === scTrack) { e.preventDefault(); scGo(scAt + d); } });
+$$(".sc-ar", scBox).forEach(b => b.addEventListener("click", () => scGo(scAt + Number(b.dataset.d))));
+$("#scClose").addEventListener("click", closeCards);
+$("#worldMap").addEventListener("click", e => { if (!e.target.closest("button, a")) closeCards(); });
 const WA = D.wa, waSpotById = Object.fromEntries(WA.spots.map(sp => [sp.id, sp]));
 const waSpot = () => waSpotById[S.wa.spot] || WA.spots[0];
 const waPlaceName = sp => sp.story ? "キャラクターの紹介" : sp.booth ? boothById[sp.booth].name : sp.zone ? zoneById[sp.zone].name : shopById[sp.shop].name;
@@ -1790,7 +1902,7 @@ function liveList(box){
   if (S.key) { const b = document.createElement("button"); b.type = "button"; b.className = "btn primary"; b.textContent = "係の画面を開く"; b.addEventListener("click", openStaff); box.prepend(b); }
 }
 const lvButtons = () => `<div class="lvs">` + LIVE.levels.map((l, i) => [l, i]).reverse().map(([l, i]) => `<button type="button" class="st${i}" data-lv="${i}">${esc(l.name)}<small>${esc(l.num)}</small></button>`).join("") + `</div>`;
-function openReport(id){
+function openAsk(id){
   const sh = shopById[id], box = document.createElement("div"); box.style.display = "contents";
   box.innerHTML = `<p style="margin:0;font-size:16px;line-height:1.7"><b>いま、あと何台くらい停められそうですか。</b><br>見た感じで大丈夫です。</p>` + lvButtons() + `<p class="fine">車を降りてから答えてください。名前や連絡先は聞きません。答えは、あとから来る方への目安として出します。</p>`;
   $$("[data-lv]", box).forEach(b => b.addEventListener("click", async () => {
@@ -1829,7 +1941,7 @@ function openTry(){
   const box = document.createElement("div"); box.style.display = "contents";
   box.innerHTML = `<p style="margin:0">まつりの日の動きを、いまから試せます。ここでの答えは、本番の記録には入りません。</p><div class="stack"><button type="button" class="btn primary" data-a="list">いまの込み具合を見る</button>`
     + parks().map(p => `<button type="button" class="btn" data-p="${p.id}">${esc(p.name)}のQRを読む</button>`).join("") + `<button type="button" class="btn" data-a="venue">会場のQRを読む（アンケートの案内が出ます）</button></div>`;
-  $$("[data-p]", box).forEach(b => b.addEventListener("click", () => openReport(b.dataset.p)));
+  $$("[data-p]", box).forEach(b => b.addEventListener("click", () => openAsk(b.dataset.p)));
   $("[data-a=list]", box).addEventListener("click", openParking);
   $("[data-a=venue]", box).addEventListener("click", () => { S.survey.state = "none"; arrive("venue"); closeSheet(); go("venue"); setTimeout(() => askSurvey(true), 900); });
   openSheet({kicker: "お試し", title: "当日の動きを試す", body: box});
@@ -1841,7 +1953,7 @@ function liveEntry(){
   if (k || p || at) try { history.replaceState(null, "", url); } catch(_) {}
   const id = p && D.parking.lots["p_" + p] ? "p_" + p : null, wait = () => openSheet({kicker: "お知らせ", title: "まつりの日に始まります", body: `<p style="margin:0">${esc(D.meta.days)}の当日に、もう一度開いてください。</p>`});
   if (k) { S.key = k[1]; save(); go("town"); if (liveOn()) openStaff(); else wait(); return true; }
-  if (id) { go("town"); if (liveOn()) openReport(id); else wait(); return true; }
+  if (id) { go("town"); if (liveOn()) openAsk(id); else wait(); return true; }
   if (at === "venue") { if (liveOn()) arrive("venue"); go("venue"); return true; }
   if (TRY) { go(location.hash.slice(1) || "town"); openTry(); return true; }
   return false;
