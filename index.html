@@ -1745,7 +1745,7 @@ async function api(body){
   const u = LIVE.url + (!body && TRY ? "?try=1" : "");
   for (let i = 0; i < 4; i++) {
     if (i) await new Promise(r => setTimeout(r, [0, 700, 1800, 4000][i] + Math.random() * 600));
-    const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 12000);
+    const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 25000);
     try {
       const r = await fetch(u, body ? {method: "POST", signal: ab.signal, body: JSON.stringify(Object.assign({dev: S.dev}, TRY ? {"try": 1} : {}, body))} : {cache: "no-store", signal: ab.signal});
       const j = await r.json();
